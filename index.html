@@ -1340,6 +1340,32 @@ function bindCheckoutStep(){
 }
 
 
+function shrinkDataUrl(dataUrl, maxWidth, quality){
+  return new Promise(function(resolve){
+    if(!dataUrl || dataUrl.indexOf('data:image/') !== 0 || dataUrl.length < 150000){ resolve(dataUrl); return; }
+    var img = new Image();
+    img.onload = function(){
+      var hasAlpha = dataUrl.indexOf('data:image/png') === 0 || dataUrl.indexOf('data:image/webp') === 0;
+      var canvas = document.createElement('canvas');
+      var ctx = canvas.getContext('2d');
+      var q = quality, out = dataUrl;
+      for(var attempt = 0; attempt < 3; attempt++){
+        var scale = Math.min(1, maxWidth / img.width);
+        if(attempt > 0) scale = scale * Math.pow(0.7, attempt);
+        canvas.width = Math.max(1, Math.round(img.width*scale));
+        canvas.height = Math.max(1, Math.round(img.height*scale));
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        out = hasAlpha ? canvas.toDataURL('image/webp', q) : canvas.toDataURL('image/jpeg', q);
+        if(out.length <= 450000 || attempt === 2) break;
+        q = Math.max(0.55, q * 0.85);
+      }
+      resolve(out);
+    };
+    img.onerror = function(){ resolve(dataUrl); };
+    img.src = dataUrl;
+  });
+}
 function fileError(file){
   if(!file) return null;
   if(file.type.indexOf('image/') !== 0) return 'Envie uma imagem (foto), não vídeo.';
@@ -2193,6 +2219,13 @@ function renderProductForm(editProduct){
         }
       }
 
+      if(JSON.stringify(payload).length > DOC_SAFE_LIMIT){
+        if(payload.coverPhoto) payload.coverPhoto = await shrinkDataUrl(payload.coverPhoto, 700, 0.72);
+        if(payload.sizeChart) payload.sizeChart = await shrinkDataUrl(payload.sizeChart, 800, 0.75);
+        for(var pi = 0; pi < payload.photos.length; pi++) payload.photos[pi] = await shrinkDataUrl(payload.photos[pi], 700, 0.72);
+        for(var vi = 0; vi < payload.variations.length; vi++) for(var vpi = 0; vpi < payload.variations[vi].photos.length; vpi++) payload.variations[vi].photos[vpi] = await shrinkDataUrl(payload.variations[vi].photos[vpi], 480, 0.7);
+        for(var ei2 = 0; ei2 < payload.estampas.length; ei2++) if(payload.estampas[ei2].photo) payload.estampas[ei2].photo = await shrinkDataUrl(payload.estampas[ei2].photo, 600, 0.72);
+      }
       if(JSON.stringify(payload).length > DOC_SAFE_LIMIT){
         errEl.textContent = 'Fotos grandes demais mesmo comprimidas — tente com menos fotos.';
         btn.disabled = false; btn.textContent = doneLabel;
