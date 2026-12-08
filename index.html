@@ -1352,19 +1352,25 @@ function compressImage(file, maxWidth, quality){
     reader.onload = function(e){
       var img = new Image();
       img.onload = function(){
-        var scale = Math.min(1, maxWidth / img.width);
-        var canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width*scale));
-        canvas.height = Math.max(1, Math.round(img.height*scale));
-        var ctx = canvas.getContext('2d');
-        ctx.drawImage(img,0,0,canvas.width,canvas.height);
         var fType = (file.type || '').toLowerCase();
         var fName = (file.name || '').toLowerCase();
-        var isWebp = fType === 'image/webp' || fName.endsWith('.webp');
-        var isPng = fType === 'image/png' || fName.endsWith('.png');
-        if(isWebp) resolve(canvas.toDataURL('image/webp', quality));
-        else if(isPng) resolve(canvas.toDataURL('image/png'));
-        else resolve(canvas.toDataURL('image/jpeg', quality));
+        var hasAlpha = fType === 'image/png' || fType === 'image/webp' || fName.endsWith('.png') || fName.endsWith('.webp');
+        var canvas = document.createElement('canvas');
+        var ctx = canvas.getContext('2d');
+        var w = img.width, q = quality, out = '';
+        for(var attempt = 0; attempt < 3; attempt++){
+          var scale = Math.min(1, maxWidth / img.width);
+          if(attempt > 0) scale = scale * Math.pow(0.7, attempt);
+          canvas.width = Math.max(1, Math.round(img.width*scale));
+          canvas.height = Math.max(1, Math.round(img.height*scale));
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img,0,0,canvas.width,canvas.height);
+          if(hasAlpha) out = canvas.toDataURL('image/webp', q);
+          else out = canvas.toDataURL('image/jpeg', q);
+          if(out.length <= 450000 || attempt === 2) break;
+          q = Math.max(0.55, q * 0.85);
+        }
+        resolve(out);
       };
       img.onerror = function(){ reject(new Error('Não foi possível ler a imagem.')); };
       img.src = e.target.result;
@@ -1783,7 +1789,7 @@ function renderPhotoSlots(){
   var wrap = document.getElementById('noVarPhotos');
   if(!wrap) return;
   wrap.innerHTML = '<label style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.15em;color:var(--muted-foreground);margin-bottom:6px;">Fotos do produto (até 5)</label>' +
-    '<p class="admin-photo-help">Envie PNG ou WebP com fundo transparente (recomendado 1000x1000). O fundo da categoria é aplicado automaticamente.</p>' +
+    '<p class="admin-photo-help">Envie PNG ou WebP com fundo transparente (recomendado 1000x1000). A foto é convertida para WebP para manter a transparência e ficar leve. O fundo da categoria é aplicado automaticamente.</p>' +
     pendingPhotoSlots.map(function(existing, s){
       return '<div class="field">' +
         (existing ? '<span class="admin-thumb-wrap '+catBgClass(adminCatValue())+'"><img class="admin-thumb" src="'+existing+'" alt=""></span>' : '') +
@@ -1962,7 +1968,7 @@ function renderProductForm(editProduct){
     '<div id="noVarPhotos"></div>' +
     '<div id="varSection">' +
     '<div class="field"><label>Foto de capa</label>' +
-    '<p class="admin-photo-help">Envie PNG ou WebP com fundo transparente (recomendado 1000x1000). O fundo da categoria é aplicado automaticamente.</p>' +
+    '<p class="admin-photo-help">Envie PNG ou WebP com fundo transparente (recomendado 1000x1000). A foto é convertida para WebP para manter a transparência e ficar leve. O fundo da categoria é aplicado automaticamente.</p>' +
     (editProduct && !isVest && editProduct.coverPhoto ? '<span class="admin-thumb-wrap '+catBgClass(editProduct.category)+'"><img class="admin-thumb" src="'+editProduct.coverPhoto+'" alt=""></span>' : '') +
     '<input type="file" accept="image/*" id="pCoverPhoto"><p class="error-msg jpg-warn" hidden></p></div>' +
     '<div id="variationsList"></div>' +
@@ -1971,7 +1977,7 @@ function renderProductForm(editProduct){
     '<div id="vestuarioSection" style="display:none">' +
     '<p style="color:var(--primary);font-size:11px;text-transform:uppercase;letter-spacing:.15em;margin:16px 0 10px;">Modo vestuário ativado pela categoria</p>' +
     '<div class="field"><label>Foto de capa</label>' +
-    '<p class="admin-photo-help">Envie PNG ou WebP com fundo transparente (recomendado 1000x1000). O fundo da categoria é aplicado automaticamente.</p>' +
+    '<p class="admin-photo-help">Envie PNG ou WebP com fundo transparente (recomendado 1000x1000). A foto é convertida para WebP para manter a transparência e ficar leve. O fundo da categoria é aplicado automaticamente.</p>' +
     (isVest && editProduct && editProduct.coverPhoto ? '<span class="admin-thumb-wrap '+catBgClass(editProduct.category)+'"><img class="admin-thumb" src="'+editProduct.coverPhoto+'" alt=""></span>' : '') +
     '<input type="file" accept="image/*" id="pCoverPhotoVest"><p class="error-msg jpg-warn" hidden></p></div>' +
     '<label style="display:block;font-size:11px;text-transform:uppercase;letter-spacing:.15em;color:var(--muted-foreground);margin:16px 0 8px;">Estampas (nome + foto — o cliente escolhe uma)</label>' +
